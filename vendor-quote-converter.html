@@ -654,7 +654,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     });
     var taxName = "productTaxonomy";
     (src.classifications || []).forEach(function (c) {
-      var a = (c.data || {}).attributes || {}, v = function (k) { return (((a[k] || {}).values || [])[0] || {}).value; };
+      var a = (c.data || {}).attributes || {}, v = function (k) { return (enValue((a[k] || {}).values) || {}).value; };
       var idp = String(v("idpath") || "").split(">>");
       if (idp[0] !== "productTaxonomyroot") return;
       var parent = idp.length > 2 ? idp[idp.length - 2] : "";
@@ -1122,6 +1122,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
  * @copyright Louis-Dominique Dubeau
  */function n(e){return e>=65&&e<=90||95===e||e>=97&&e<=122||e>=192&&e<=214||e>=216&&e<=246||e>=248&&e<=767||e>=880&&e<=893||e>=895&&e<=8191||e>=8204&&e<=8205||e>=8304&&e<=8591||e>=11264&&e<=12271||e>=12289&&e<=55295||e>=63744&&e<=64975||e>=65008&&e<=65533||e>=65536&&e<=983039}Object.defineProperty(r,"__esModule",{value:!0}),r.NC_NAME_START_CHAR="A-Z_a-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\ud800\udc00-\udb7f\udfff",r.NC_NAME_CHAR="-"+r.NC_NAME_START_CHAR+".0-9\xb7\u0300-\u036f\u203f-\u2040",r.NC_NAME_START_CHAR_RE=new RegExp("^["+r.NC_NAME_START_CHAR+"]$","u"),r.NC_NAME_CHAR_RE=new RegExp("^["+r.NC_NAME_CHAR+"]$","u"),r.NC_NAME_RE=new RegExp("^["+r.NC_NAME_START_CHAR+"]["+r.NC_NAME_CHAR+"]*$","u"),r.isNCNameStartChar=n,r.isNCNameChar=function(e){return n(e)||45===e||46===e||e>=48&&e<=57||183===e||e>=768&&e<=879||e>=8255&&e<=8256}},{}]},{},[15])(15)}));
 //# sourceMappingURL=exceljs.min.js.map
+</script>
+<script>function enValue(vs) { vs = vs || []; for (var i = 0; i < vs.length; i++) if (vs[i] && vs[i].locale === "en-US") return vs[i]; return vs[0]; }
 </script>
 <script>/* VQS generator — port of the Python builder (build_vqs.py + models_api.py), driven by a layout profile */
 /* VQS generator: a line-for-line port of tools/vqs-builder/build_vqs.py (build_spec ... build_instructions).
@@ -1817,7 +1819,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const NOT_CUSTOMER_FACING = new Set(['@path(status)', '@path(productType)', '@path(variants.sku)', '@path(variants.barcode)', '@path(variants.inventoryItem.cost)',
     '@path(variants.inventoryItem.measurement.weight.value)', '@path(variants.inventoryItem.measurement.weight.unit)']);
   const NOT_CF_META = new Set(['product_id', 'product_class', 'l4_node']);
-  const val = (e, k) => { const v = ((((e.data || {}).attributes || {})[k] || {}).values || [])[0]; return v ? v.value : undefined; };
+  // Values of a localized field come in no fixed order; the VQS is English.
+  const val = (e, k) => { const vs = (((e.data || {}).attributes || {})[k] || {}).values || []; const v = vs.find((x) => x.locale === 'en-US') || vs[0]; return v ? v.value : undefined; };
   const sortKey = (v) => (/^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(v) ? [0, Number(v), ''] : [1, 0, v.toLowerCase()]);
   const localDate = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   const normPath = (p) => p.toUpperCase().replace(/[^\x20-\x7e]/g, '?');
@@ -2367,7 +2370,7 @@ var SKELETON_B64 = "UEsDBBQAAAAIAAAAAADScKD32wEAAJ8LAAATAAAAW0NvbnRlbnRfVHlwZXNd
 
 // Bump on every change that gets pushed. Shown next to the page title so you can confirm
 // at a glance which build the browser is actually running.
-const APP_VERSION = "2.13.0";
+const APP_VERSION = "2.13.1";
 const APP_BUILT   = "2026-11-25";
 
 const PROD_TMPL_KEY = "syndigo_prod_tmpl_v2";
@@ -4717,7 +4720,7 @@ async function apiModelStamp(refTypes) {
 }
 
 async function apiFetchModel(progress) {
-  var val = function(e, k) { var v = ((((e.data || {}).attributes || {})[k] || {}).values || [])[0]; return v ? v.value : undefined; };
+  var val = function(e, k) { var v = enValue((((e.data || {}).attributes || {})[k] || {}).values); return v ? v.value : undefined; };
   progress("attribute definitions");
   var attributeModels = await apiModels({ query: { filters: { typesCriterion: ["attributeModel"] } }, fields: { properties: ["_ALL"] }, options: { maxRecords: 5000 } });
   progress("product, SKU and category models");
@@ -4799,7 +4802,7 @@ async function apiProductNames() {
                                   sort: { attributes: [{ thgproductid: "_ASC" }] } });
   var names = {}, count = 0;
   es.forEach(function(e) {
-    var a = (e.data || {}).attributes || {}, v = function(k) { var x = ((a[k] || {}).values || [])[0]; return x ? String(x.value) : ""; };
+    var a = (e.data || {}).attributes || {}, v = function(k) { var x = enValue((a[k] || {}).values); return x ? String(x.value) : ""; };
     var n = v("thgproductname").trim().toLowerCase();
     if (!n) return;
     (names[n] = names[n] || []).push(v("thgproductid"));
@@ -5667,7 +5670,7 @@ function splitParse(text) {
   return { rows: rows, bad: bad };
 }
 function splitAttrs(e) { return ((e || {}).data || {}).attributes || {}; }
-function splitFirst(e, k) { var vs = (splitAttrs(e)[k] || {}).values || []; return vs.length && vs[0].value != null ? String(vs[0].value) : ""; }
+function splitFirst(e, k) { var x = enValue((splitAttrs(e)[k] || {}).values); return x && x.value != null ? String(x.value) : ""; }
 
 // A SKU with its product: by the link, or by the Product ID the SKU carries.
 async function splitReadSku(id, productCache) {
