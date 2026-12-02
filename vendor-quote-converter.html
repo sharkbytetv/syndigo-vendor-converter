@@ -409,6 +409,7 @@
         <button class="link-btn" id="model-refresh">Reload model</button>
         &nbsp;&nbsp;&nbsp;<button class="link-btn" id="model-clear">Clear cached model</button>
         &nbsp;&nbsp;&nbsp;<button class="link-btn" data-apptab="template" title="Choose and order the fields of the vendor sheet, and generate it">VQS template</button>
+        &nbsp;&nbsp;&nbsp;<button class="link-btn" data-apptab="split" title="Turn some SKUs of a product into new products">Split products</button>
       </span>
       <label class="opt-row" title="A full Syndigo template, not only the columns the input file supplies"><input type="checkbox" id="opt-full-template"> Write every model column</label>
     </div>
@@ -423,6 +424,32 @@
     <button class="link-btn" data-apptab="convert" style="margin-left:auto">&larr; Back to the converter</button>
   </div>
   <div class="card-body" id="vqs-editor"></div>
+</div>
+</div>
+
+<div id="panel-split" style="display:none">
+<div class="card">
+  <div class="card-header">
+    <div class="step-badge">&divide;</div>
+    <h2>Split products</h2>
+    <button class="link-btn" data-apptab="convert" style="margin-left:auto">&larr; Back to the converter</button>
+  </div>
+  <div class="card-body">
+    <p class="vq-dim" style="margin:0 0 8px">One line per SKU: the SKU ID, then the name of the product it should move to (separate them with a tab or a comma;
+      paste two columns from Excel). SKUs that share a new name end up on the same new product. The new product copies the
+      source product's own fields; Syndigo fills in the IDs.</p>
+    <textarea id="split-input" rows="7" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:12px;padding:8px;border:1px solid #d1d5db;border-radius:6px" placeholder="400000133&#9;Enamel mug - pink&#10;400000135&#9;Enamel mug - green"></textarea>
+    <div class="dl-row" style="margin-top:10px">
+      <button class="btn-dl btn-dl-prod" id="split-check">Check the split</button>
+    </div>
+    <div id="split-plan" style="margin-top:14px"></div>
+    <div class="dl-row" id="split-dl" style="display:none">
+      <button class="btn-dl btn-dl-prod" id="split-dl-products" disabled>&#8595; Download Products</button>
+      <button class="btn-dl btn-dl-sku" id="split-dl-skus" disabled>&#8595; Download SKUs</button>
+      <button class="btn-dl btn-dl-sku" id="split-verify" style="background:#475569">Verify after import</button>
+    </div>
+    <div id="split-verify-out" style="margin-top:12px"></div>
+  </div>
 </div>
 </div>
 
@@ -1119,7 +1146,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const readableOn = (bg, pal) => (lum(bg) > 0.3 ? (lum((pal || DEFAULT_PALETTE).primary) < 0.2 ? (pal || DEFAULT_PALETTE).primary : '1F2937') : 'FFFFFF');
   const sectionPrefixStyles = () => [['Identification', MIDNIGHT, 'FFFFFF'], ['Product details', SKY, MIDNIGHT], ['Category attributes', BORDEAUX, 'FFFFFF'],
     ['Barcodes, dimensions', STONE, MIDNIGHT], ['Cost & pricing', MIDNIGHT, 'FFFFFF'], ['Terms & lead times', SKY, MIDNIGHT], ['Compliance & warranty', STONE, MIDNIGHT]];
-  const PRODUCT_DETAILS = ['thgvendor', 'thgproductname', 'thgbrandname', 'thgproductdescriptionshort', 'thgproductdescriptionlong',
+  const PRODUCT_DETAILS = ['thgvendor', 'thgvendorid', 'thgproductname', 'thgbrandname', 'thgproductdescriptionshort', 'thgproductdescriptionlong',
     'thgkeyfeaturesbenefits', 'thgcountryoforigin', 'thgmadeincanada', 'thgpackagingtype', 'thgstyle', 'thgroomofuse', 'thgcollection', 'thgcare'];
   const SKU_PACK = ['thgupcbarcodeunit', 'thgproductdimensionslwh', 'thgunitdimensionslwh', 'thgunitweight',
     'thgunitsperinner', 'thginnerpackbarcode', 'thginnerdimensionslwh', 'thginnerweight',
@@ -1145,6 +1172,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const FR_EXCLUDE = new Set(['thgbrandname', 'thgitemmodel', 'thgupcbarcodeunit', 'thgproductclass', 'thgproducttype', 'thgunitdimensionslwh']);
   const HELP_OVERRIDES = {
     thgvendor: 'Your company name, the same on every row of this file.',
+    thgvendorid: 'The vendor ID BB&B merchandising gave you, the same on every row of this file.',
     thgproductname: 'The product name customers see, e.g. Ripple Glass Tumbler, Set of 4. Type it exactly the same on every SKU of the product: SKUs with the same name are grouped into one product.',
     thgproductdescriptionlong: 'One description for the whole product, the same on every SKU. Leave out colour and size, e.g. Ripple Glass Tumbler, Set of 4, Glass.',
     thgproductdescriptionshort: 'A short description of the product.',
@@ -1889,7 +1917,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   return { buildVqs, loadModelFixture, defaultProfile, defaultPalette: () => Object.assign({}, DEFAULT_PALETTE), readableOn, CL };
 });
-
 </script>
 <script>/* VQS layout editor */
 ﻿/* VQS layout editor: the user classifies the fields the model returns into groups, orders them, and sets headings and help.
@@ -2340,8 +2367,8 @@ var SKELETON_B64 = "UEsDBBQAAAAIAAAAAADScKD32wEAAJ8LAAATAAAAW0NvbnRlbnRfVHlwZXNd
 
 // Bump on every change that gets pushed. Shown next to the page title so you can confirm
 // at a glance which build the browser is actually running.
-const APP_VERSION = "2.11.0";
-const APP_BUILT   = "2026-11-17";
+const APP_VERSION = "2.13.0";
+const APP_BUILT   = "2026-11-25";
 
 const PROD_TMPL_KEY = "syndigo_prod_tmpl_v2";
 const SKU_TMPL_KEY  = "syndigo_sku_tmpl_v2";
@@ -3135,7 +3162,7 @@ function vqsNum(x) { return String(Math.round(Number(x) * 100) / 100); }
 
 function parseVqs(wb, dmdMap, model) {
   var main = sheetRowsFromA1(wb, "VQS"), fr = sheetRowsFromA1(wb, "French");
-  var issues = { unmapped: {}, badL4: [], notOk: [], badDim: [], noGroup: [], duplicate: {}, unnamed: {} };
+  var issues = { unmapped: {}, badL4: [], notOk: [], badDim: [], badBool: [], noGroup: [], duplicate: {}, unnamed: {} };
   var defs = vqsColumns(main, "VQS", model, issues).concat(vqsColumns(fr, "French", model, issues));
   var have = {};
   defs.forEach(function(d) { have[d.base] = true; });
@@ -3177,8 +3204,10 @@ function parseVqs(wb, dmdMap, model) {
       if (d.kind === "fr")       rec[disp + "//fr-CA"] = String(v);
       else if (d.kind === "uom") rec[disp + ".UOM"] = String(v);
       else if (d.kind === "bool") {
-        var b = String(v).toLowerCase();
-        rec[disp] = (b === "yes" || b === "true") ? "true" : (b === "no" || b === "false") ? "false" : String(v);
+        var b = String(v).trim().toLowerCase();
+        if (/^(yes|y|true|t|1)$/.test(b)) rec[disp] = "true";
+        else if (/^(no|n|false|f|0)$/.test(b)) rec[disp] = "false";
+        else issues.badBool.push({ row: r + 1, field: disp, value: String(v) });
       }
       else if (d.kind === "lovmulti") {
         rec[disp] = String(v).split(";").map(function(x) { return x.trim(); }).filter(Boolean).join("||");
@@ -4875,6 +4904,7 @@ async function renderModelSummary() {
       : "the model loads with the first conversion");
   }
   el.innerHTML = "<span>" + text + "</span><button class=\"link-btn\" data-apptab=\"template\" title=\"Choose and order the fields of the vendor sheet, and generate it\">VQS template</button>" +
+    "<button class=\"link-btn\" data-apptab=\"split\" style=\"margin-left:14px\" title=\"Turn some SKUs of a product into new products\">Split products</button>" +
     "<button class=\"refresh-btn model-btn model-change\" id=\"model-change\">Change</button>";
   document.getElementById("model-change").onclick = function() { modelCardOpen = true; renderModelUi(); };
 }
@@ -4969,39 +4999,8 @@ function setupModelUi() {
 // CONVERSION
 // ============================================================
 
-async function handleInputFile(file) {
-  setStatus("input-status", "ok", "&#x2713; " + escHtml(file.name) + " — reading…");
-  document.getElementById("results-panel").classList.add("visible");
-  clearLog();
-  document.getElementById("btn-dl-products").disabled = true;
-  document.getElementById("btn-dl-skus").disabled     = true;
-  state.productRows = null; state.prodTemplateBuf = null; state.l4Paths = null;
-  state.skuRows = null; state.skuTemplateBuf = null;
-
-  var prodBuf = null, skuBuf = null, source;
-  try { source = await loadModelSource(); }
-  catch(e) { log("err", "Data model: " + escHtml(e.message)); setStatus("input-status", "warn", "&#x26A0; " + escHtml(e.message)); return; }
-
-  // Parse input file
-  var inputBuf;
-  try { inputBuf = await readFileAsArrayBuffer(file); }
-  catch(e) { log("err", "Could not read file: " + escHtml(e.message)); return; }
-
-  var inputWb;
-  try { inputWb = XLSX.read(inputBuf, { type: "array" }); }
-  catch(e) { log("err", "Could not parse file: " + escHtml(e.message)); return; }
-
-  if (!isVqs(inputWb)) {
-    log("err", "This is not a VQS: cell A1 of a <strong>VQS</strong> sheet must start with VQS|. " +
-      "Vendor data must be on the standard VQS template; the Master SKU Register and the older Vendor Quote Sheet are no longer read.");
-    return;
-  }
-  // Read once the models are loaded: the VQS names attributes by key, not display name.
-  var products = [], allSkus = [], inputHeaders = [];
-  var vqsStampCell = String((inputWb.Sheets["VQS"]["A1"] || {}).v || "");
-  log("info", "Format: <strong>Vendor quote sheet</strong> (" + escHtml(vqsStampCell.split("|").slice(1).join(" · ")) + ")");
-
-  // Build DMD map
+// The attribute maps the converter and the split tool both build from a model source.
+function modelMaps(source) {
   var dmdWb, dmdMap, dmdGroupMap, dmdMandatoryMap, dmdUomMap, dmdTypeMap, dmdPrecisionMap, dmdFormatPrecisionMap, dmdMultiMap, earMap;
   try {
     dmdWb  = source.thingWb;
@@ -5019,7 +5018,7 @@ async function handleInputFile(file) {
       earProdCount || earSkuCount
         ? "E-A-R bindings: <strong>" + earProdCount + "</strong> product, <strong>" + earSkuCount + "</strong> sku attributes"
         : "E-A-R MODEL is empty — entity filtering for appended columns is disabled");
-  } catch(e) { log("err", "DMD error: " + escHtml(e.message)); return; }
+  } catch(e) { log("err", "DMD error: " + escHtml(e.message)); throw e; }
 
   // Category-specific attributes come from the taxonomy model. They are merged into the same
   // dictionary as the Thing attributes, so matching, UOM pairs, number formatting and appends
@@ -5072,6 +5071,51 @@ async function handleInputFile(file) {
 
   var dmdReverse = buildDmdReverseMaps({ map: dmdMap, groupMap: dmdGroupMap, mandatoryMap: dmdMandatoryMap });
 
+  return { dmdWb: dmdWb, dmdMap: dmdMap, dmdGroupMap: dmdGroupMap, dmdMandatoryMap: dmdMandatoryMap, dmdUomMap: dmdUomMap,
+           dmdTypeMap: dmdTypeMap, dmdPrecisionMap: dmdPrecisionMap, dmdFormatPrecisionMap: dmdFormatPrecisionMap,
+           dmdMultiMap: dmdMultiMap, earMap: earMap, taxWb: taxWb, taxCsa: taxCsa, csaAttrs: csaAttrs, isCsaCol: isCsaCol,
+           dmdReverse: dmdReverse };
+}
+
+async function handleInputFile(file) {
+  setStatus("input-status", "ok", "&#x2713; " + escHtml(file.name) + " — reading…");
+  document.getElementById("results-panel").classList.add("visible");
+  clearLog();
+  document.getElementById("btn-dl-products").disabled = true;
+  document.getElementById("btn-dl-skus").disabled     = true;
+  state.productRows = null; state.prodTemplateBuf = null; state.l4Paths = null;
+  state.skuRows = null; state.skuTemplateBuf = null;
+
+  var prodBuf = null, skuBuf = null, source;
+  try { source = await loadModelSource(); }
+  catch(e) { log("err", "Data model: " + escHtml(e.message)); setStatus("input-status", "warn", "&#x26A0; " + escHtml(e.message)); return; }
+
+  // Parse input file
+  var inputBuf;
+  try { inputBuf = await readFileAsArrayBuffer(file); }
+  catch(e) { log("err", "Could not read file: " + escHtml(e.message)); return; }
+
+  var inputWb;
+  try { inputWb = XLSX.read(inputBuf, { type: "array" }); }
+  catch(e) { log("err", "Could not parse file: " + escHtml(e.message)); return; }
+
+  if (!isVqs(inputWb)) {
+    log("err", "This is not a VQS: cell A1 of a <strong>VQS</strong> sheet must start with VQS|. " +
+      "Vendor data must be on the standard VQS template; the Master SKU Register and the older Vendor Quote Sheet are no longer read.");
+    return;
+  }
+  // Read once the models are loaded: the VQS names attributes by key, not display name.
+  var products = [], allSkus = [], inputHeaders = [];
+  var vqsStampCell = String((inputWb.Sheets["VQS"]["A1"] || {}).v || "");
+  log("info", "Format: <strong>Vendor quote sheet</strong> (" + escHtml(vqsStampCell.split("|").slice(1).join(" · ")) + ")");
+
+  var MM;
+  try { MM = modelMaps(source); } catch(e) { return; }
+  var dmdWb = MM.dmdWb, dmdMap = MM.dmdMap, dmdGroupMap = MM.dmdGroupMap, dmdMandatoryMap = MM.dmdMandatoryMap,
+      dmdUomMap = MM.dmdUomMap, dmdTypeMap = MM.dmdTypeMap, dmdPrecisionMap = MM.dmdPrecisionMap,
+      dmdFormatPrecisionMap = MM.dmdFormatPrecisionMap, dmdMultiMap = MM.dmdMultiMap, earMap = MM.earMap,
+      taxWb = MM.taxWb, taxCsa = MM.taxCsa, csaAttrs = MM.csaAttrs, isCsaCol = MM.isCsaCol, dmdReverse = MM.dmdReverse;
+
   var vqs;
   try { vqs = parseVqs(inputWb, dmdMap, { type: dmdTypeMap, multi: dmdMultiMap, dispToThg: dmdReverse.dispToThg }); }
   catch(e) { log("err", "VQS error: " + escHtml(e.message)); return; }
@@ -5089,6 +5133,8 @@ async function handleInputFile(file) {
     vi.noGroup.slice(0, 15).join(", "));
   if (vi.badL4.length) log("warn", "<strong>" + vi.badL4.length + "</strong> row(s) have an L1–L4 choice that is incomplete or not in the taxonomy: " +
     vi.badL4.slice(0, 8).map(function(b) { return "row " + b.row + " (" + escHtml(b.path) + ")"; }).join(", "));
+  if (vi.badBool.length) log("warn", "<strong>" + vi.badBool.length + "</strong> Yes/No value(s) were not Yes or No and were left out: " +
+    vi.badBool.slice(0, 8).map(function(b) { return "row " + b.row + " " + escHtml(b.field) + " = “" + escHtml(b.value) + "”"; }).join(", "));
   if (vi.badDim.length) log("warn", "<strong>" + vi.badDim.length + "</strong> dimension value(s) need L, W, H and a unit and were left out: " +
     vi.badDim.slice(0, 8).map(function(b) { return "row " + b.row + " " + escHtml(b.field); }).join(", "));
   if (vi.notOk.length) log("warn", "<strong>" + vi.notOk.length + "</strong> of " + vqs.rows.length + " row(s) don't show OK in the VQS Status column. " +
@@ -5581,6 +5627,8 @@ async function showAppTab(which) {
   document.body.classList.toggle("wide", which === "template");
   document.getElementById("panel-convert").style.display = which === "convert" ? "" : "none";
   document.getElementById("panel-template").style.display = which === "template" ? "" : "none";
+  document.getElementById("panel-split").style.display = which === "split" ? "" : "none";
+  if (which === "split") return;
   if (which !== "template") return;
   var host = document.getElementById("vqs-editor");
   if (modelMode() !== "api" || !accessKey()) {
@@ -5594,6 +5642,239 @@ async function showAppTab(which) {
 document.addEventListener("click", function(e) {
   var b = e.target.closest && e.target.closest("[data-apptab]"); if (b) showAppTab(b.dataset.apptab);
 });
+
+// ============================================================
+// SPLIT PRODUCTS
+// ============================================================
+// SKU ID + new product name in; a product file (new products, IDs blank) and a SKU file (existing
+// SKUs by SKU ID, new Product Name) out. Syndigo's name-based graph then moves each SKU.
+var SPLIT = { plan: null, prod: null, sku: null, env: null };
+// Never copied: the identity, and anything a business rule or the e-commerce sync owns.
+var SPLIT_SKIP = /trigger|publishto|ecomsync|ecomready|variantoptions|^thgproductid$|^thgproductname$|^thgmanual/i;
+
+function splitParse(text) {
+  var rows = [], bad = [], seen = {};
+  String(text || "").split(/\r?\n/).forEach(function(line, i) {
+    if (!line.trim()) return;
+    var parts = line.indexOf("\t") >= 0 ? line.split("\t") : (/^([^,;]+)[,;]([\s\S]*)$/.exec(line) || []).slice(1);
+    parts = parts.map(function(p) { return String(p).trim().replace(/^"(.*)"$/, "$1").trim(); });
+    if (i === 0 && /^sku/i.test(parts[0] || "") && !/\d/.test(parts[0])) return;
+    if (parts.length < 2 || !parts[0] || !parts[1]) { bad.push("line " + (i + 1) + ": needs a SKU ID and a new name"); return; }
+    if (seen[parts[0]]) { bad.push("line " + (i + 1) + ": SKU " + parts[0] + " is listed twice"); return; }
+    seen[parts[0]] = true;
+    rows.push({ line: i + 1, sku: parts[0], name: parts[1].replace(/\s+/g, " "), fr: (parts[2] || "").trim() });
+  });
+  return { rows: rows, bad: bad };
+}
+function splitAttrs(e) { return ((e || {}).data || {}).attributes || {}; }
+function splitFirst(e, k) { var vs = (splitAttrs(e)[k] || {}).values || []; return vs.length && vs[0].value != null ? String(vs[0].value) : ""; }
+
+// A SKU with its product: by the link, or by the Product ID the SKU carries.
+async function splitReadSku(id, productCache) {
+  var es = (await apiEntities({ query: { filters: { typesCriterion: ["sku"], attributesCriterion: [{ thgskuid: { exact: id } }] } },
+    fields: { attributes: ["thgskuid", "thgproductname", "thgproductid"], relationships: ["_ALL"] }, options: { maxRecords: 5 } })).entities || [];
+  if (!es.length) return { id: id, error: "not found in Syndigo" };
+  if (es.length > 1) return { id: id, error: "more than one SKU has this SKU ID" };
+  var sku = es[0], rels = ((sku.data || {}).relationships || {}).skuischildofproduct || [], pid = rels[0] && rels[0].relTo && rels[0].relTo.id;
+  var prod = null;
+  if (pid) {
+    prod = productCache[pid] || (productCache[pid] = ((await apiEntities({ query: { id: pid, filters: { typesCriterion: ["product"] } },
+      fields: { attributes: ["_ALL"] }, options: { maxRecords: 1 } })).entities || [])[0] || null);
+  } else if (splitFirst(sku, "thgproductid")) {
+    var pn = splitFirst(sku, "thgproductid");
+    prod = productCache["pid:" + pn] || (productCache["pid:" + pn] = ((await apiEntities({ query: { filters: { typesCriterion: ["product"],
+      attributesCriterion: [{ thgproductid: { exact: pn } }] } }, fields: { attributes: ["_ALL"] }, options: { maxRecords: 1 } })).entities || [])[0] || null);
+  }
+  if (!prod) return { id: id, sku: sku, name: splitFirst(sku, "thgproductname"), error: "has no product to copy from (the SKU is not linked)" };
+  return { id: id, sku: sku, product: prod, name: splitFirst(sku, "thgproductname") };
+}
+
+// The source product's own values under the display names the template uses. Values a business rule
+// or a default set (they carry an "os" mark) are left out: Syndigo computes them for the new product.
+function splitProductRecord(prod, MM, name, fr, tenantLocales) {
+  var rec = {}, headers = [], skipped = {}, unitFields = [], at = splitAttrs(prod), nameH = MM.dmdMap["thgproductname"];
+  rec[nameH] = name; headers.push(nameH);
+  if (fr) { rec[nameH + "//fr-CA"] = fr; headers.push(nameH + "//fr-CA"); }
+  Object.keys(at).sort().forEach(function(k) {
+    if (SPLIT_SKIP.test(k) || MM.csaAttrs[k]) return;
+    var disp = MM.dmdMap[k];
+    if (!disp) return;
+    if (MM.dmdUomMap[k]) { if ((at[k].values || []).some(function(v) { return !v.os; })) unitFields.push(disp); return; }
+    var byLoc = {};
+    (at[k].values || []).forEach(function(v) {
+      if (v.os || v.value == null || v.value === "" || typeof v.value === "object") return;
+      var loc = v.locale || "en-US";
+      if (tenantLocales.indexOf(loc) < 0) return;
+      (byLoc[loc] = byLoc[loc] || []).push(String(v.value));
+    });
+    Object.keys(byLoc).forEach(function(loc) {
+      var hd = loc === "en-US" ? disp : disp + "//" + loc;
+      if (rec[hd] !== undefined) return;
+      rec[hd] = byLoc[loc].join("||"); headers.push(hd);
+    });
+  });
+  return { rec: rec, headers: headers, unitFields: unitFields };
+}
+
+var splitLines = [];
+function splitLog(t, m) { splitLines.push('<li class="' + t + '">' + m + "</li>"); }
+function splitPaintLog() { return splitLines.length ? '<ul class="log-list" style="margin-bottom:12px">' + splitLines.join("") + "</ul>" : ""; }
+
+async function splitCheck() {
+  var btn = document.getElementById("split-check"), host = document.getElementById("split-plan");
+  splitLines = []; SPLIT = { plan: null, prod: null, sku: null, env: null };
+  document.getElementById("split-dl").style.display = "none";
+  document.getElementById("split-verify-out").innerHTML = "";
+  btn.disabled = true;
+  try {
+    var parsed = splitParse(document.getElementById("split-input").value);
+    parsed.bad.forEach(function(b) { splitLog("err", escHtml(b)); });
+    if (!parsed.rows.length) { splitLog("err", "Nothing to split: add at least one SKU ID and new name."); host.innerHTML = splitPaintLog(); return; }
+    if (modelMode() !== "api" || !accessKey()) throw new Error("Splitting reads the live products: choose Auto Mode and save the access key in Step 1.");
+    host.innerHTML = '<div class="vq-dim">Reading the SKUs and their products from ' + escHtml(envLabel()) + '…</div>';
+    clearLog();
+    var source = await loadModelSource(), MM = modelMaps(source), env = modelEnv();
+    var existing = await apiProductNames(), cache = {}, reads = [];
+    for (var i = 0; i < parsed.rows.length; i += 4) {
+      var chunk = parsed.rows.slice(i, i + 4);
+      reads = reads.concat(await Promise.all(chunk.map(function(r) { return splitReadSku(r.sku, cache); })));
+      host.innerHTML = '<div class="vq-dim">Read ' + Math.min(i + 4, parsed.rows.length) + " of " + parsed.rows.length + " SKUs…</div>";
+    }
+    var groups = {}, order = [];
+    parsed.rows.forEach(function(r, ix) {
+      var rd = reads[ix]; r.read = rd;
+      if (rd.error) { r.error = rd.error; return; }
+      var key = rd.product.id + "|" + r.name.toLowerCase();
+      if (!groups[key]) { groups[key] = { key: key, prod: rd.product, name: r.name, fr: r.fr, rows: [] }; order.push(key); }
+      var g = groups[key]; g.rows.push(r); if (!g.fr && r.fr) g.fr = r.fr;
+    });
+    var byName = {};
+    order.forEach(function(k) { (byName[groups[k].name.toLowerCase()] = byName[groups[k].name.toLowerCase()] || []).push(groups[k]); });
+    order.forEach(function(k) {
+      var g = groups[k], low = g.name.toLowerCase(), srcName = splitFirst(g.prod, "thgproductname");
+      if (low === srcName.trim().toLowerCase()) g.error = "the new name is the source product's own name";
+      else if (existing.names[low]) g.error = "a product named this already exists (Product ID " + existing.names[low].filter(Boolean).join(", ") + ")";
+      else if (byName[low].length > 1) g.error = "the same new name is used for SKUs of different source products";
+    });
+    var good = order.filter(function(k) { return !groups[k].error; }).map(function(k) { return groups[k]; });
+    var badRows = parsed.rows.filter(function(r) { return r.error || (r.read && !r.read.error && groups[r.read.product.id + "|" + r.name.toLowerCase()].error); });
+    var okRows = parsed.rows.filter(function(r) { return badRows.indexOf(r) < 0; });
+
+    var built = null;
+    if (good.length) {
+      built = await splitBuildFiles(good, MM, source, okRows);
+      built.unitFields.forEach(function(d) { });
+    }
+    SPLIT.plan = { groups: good, rows: okRows }; SPLIT.env = env;
+    if (built) { SPLIT.prod = built.prod; SPLIT.sku = built.sku; }
+
+    var tr = function(cells) { return "<tr>" + cells.map(function(c) { return '<td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top">' + c + "</td>"; }).join("") + "</tr>"; };
+    var table = '<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="text-align:left;color:#6b7280"><th style="padding:4px 8px">Source product</th><th style="padding:4px 8px">SKUs moving</th><th style="padding:4px 8px">New product</th><th style="padding:4px 8px">Result</th></tr>';
+    order.forEach(function(k) {
+      var g = groups[k], srcId = splitFirst(g.prod, "thgproductid");
+      table += tr([escHtml(splitFirst(g.prod, "thgproductname")) + ' <span class="vq-dim">(' + escHtml(srcId) + ")</span>",
+        g.rows.map(function(r) { return escHtml(r.sku); }).join(", "), escHtml(g.name),
+        g.error ? '<span style="color:var(--err)">&#x26A0; ' + escHtml(g.error) + " — left out</span>" : '<span style="color:var(--ok)">&#x2713; new product</span>']);
+    });
+    parsed.rows.filter(function(r) { return r.error; }).forEach(function(r) {
+      table += tr(["—", escHtml(r.sku), escHtml(r.name), '<span style="color:var(--err)">&#x26A0; ' + escHtml(r.error) + " — left out</span>"]);
+    });
+    table += "</table>";
+    if (good.length) {
+      splitLog("ok", "<strong>" + good.length + "</strong> new product(s) and <strong>" + okRows.length + "</strong> moved SKU(s) ready. Each new product copies <strong>" +
+        built.copied + "</strong> field(s) of its source product.");
+      if (built.unitFields.length) splitLog("warn", "Not copied (they carry units): " + built.unitFields.map(escHtml).join(", ") + ". Fill them in on the new products if needed.");
+      if (built.frenchNameMissing) splitLog("warn", "The new products have no French name: add it as a third column, or translate in Syndigo. The source product's French name is not copied.");
+      splitLog("info", "Import the <strong>product file first</strong>. Once the products exist, import the SKU file: the SKUs are matched by SKU ID and their new Product Name relinks them to the new product. " +
+        "Then use <em>Verify after import</em>. Images linked to the source product are not moved by this tool.");
+      if (env === "nonprod") splitLog("warn", "Built from the <strong>Dev</strong> model: the file names start with DEV_. Do not import them into Prod.");
+    } else splitLog("err", "No valid split: nothing to download.");
+    host.innerHTML = splitPaintLog() + table;
+    document.getElementById("split-dl").style.display = good.length ? "" : "none";
+    document.getElementById("split-dl-products").disabled = !SPLIT.prod;
+    document.getElementById("split-dl-skus").disabled = !SPLIT.sku;
+  } catch (e) {
+    console.error(e);
+    splitLog("err", escHtml(e.message));
+    host.innerHTML = splitPaintLog();
+  } finally { btn.disabled = false; }
+}
+
+// Both import files, built from the model like the converter's own files.
+async function splitBuildFiles(groups, MM, source, okRows) {
+  var dmdMap = MM.dmdMap, dmdReverse = MM.dmdReverse, skel = skeletonBytes();
+  var locales = source.tenantLocales || ["en-US"];
+  var recs = groups.map(function(g) { var r = splitProductRecord(g.prod, MM, g.name, g.fr, locales); r.g = g; return r; });
+  var headers = [], seen = {}, unit = {};
+  recs.forEach(function(r) { r.headers.forEach(function(x) { if (!seen[x]) { seen[x] = true; headers.push(x); } }); r.unitFields.forEach(function(d) { unit[d] = true; }); });
+  var l4 = {}; recs.forEach(function(r) { var v = l4ValueOf(r.rec); if (v) l4[v] = true; });
+  var l4Paths = Object.keys(l4);
+
+  var prodBuf = await RsxTemplate.buildTemplate(JSZip, skel, source.model, "product",
+    { l4Paths: l4Paths, include: includeFromHeaders(headers, dmdReverse), exclude: MM.csaAttrs, locales: locales });
+  prodBuf = (await dropTemplateGroups(prodBuf, PRODUCT_DROP_GROUPS)).buf;
+  var prodWb = XLSX.read(prodBuf, { type: "array" }), prodMap = buildColMap(prodWb, "Entities");
+  var auto = autoMatchHeaders(headers, prodMap, dmdReverse), cols = auto.resolved;
+  if (auto.appended.length) log("warn", "Split: columns missing from the product template were not written: " + auto.appended.map(function(c) { return c.dispName; }).join(", "));
+  attachDataTypes(cols, MM.dmdTypeMap, dmdReverse, MM.dmdPrecisionMap);
+  var typeCi = prodMap["Type"], rows = recs.map(function(r) { return buildProductRow(r.rec, cols, typeCi); });
+  var copied = Math.round(recs.reduce(function(a, r) { return a + r.headers.length - 1; }, 0) / recs.length);
+  var prod = { buf: prodBuf, rows: rows, l4Paths: l4Paths };
+
+  var skuIdH = dmdMap["thgskuid"], nameH = dmdMap["thgproductname"];
+  if (!skuIdH || !nameH) throw new Error("The model has no SKU ID or Product Name attribute.");
+  var skuHeaders = [skuIdH, nameH];
+  var skuBuf = await RsxTemplate.buildTemplate(JSZip, skel, source.model, "sku",
+    { l4Paths: [], include: includeFromHeaders(skuHeaders, dmdReverse), locales: locales });
+  var skuWb = XLSX.read(skuBuf, { type: "array" }), skuMap = buildColMap(skuWb, "Entities");
+  var sauto = autoMatchHeaders(skuHeaders, skuMap, dmdReverse), scols = sauto.resolved;
+  if (scols.length < 2) throw new Error("The SKU template has no SKU ID or Product Name column.");
+  var srows = okRows.map(function(r) {
+    var rec = {}; rec[skuIdH] = r.sku; rec[nameH] = r.name;
+    return buildSKURow(rec, scols, skuMap["Type"]);
+  });
+  var fm = false; groups.forEach(function(g) { if (!g.fr) fm = true; });
+  return { prod: prod, sku: { buf: skuBuf, rows: srows }, copied: copied, unitFields: Object.keys(unit), frenchNameMissing: fm };
+}
+
+function splitStamp() { return new Date().toISOString().replace(/[-:]/g, "").replace("T", "_").slice(0, 15); }
+async function splitDownload(which) {
+  var d = SPLIT[which]; if (!d) return;
+  var tag = (SPLIT.env === "nonprod" ? "DEV_" : "") + "SPLIT_" + splitStamp();
+  var buf = which === "prod" ? await buildOutputBuffer(d.buf, d.rows, [], d.l4Paths) : await buildOutputBuffer(d.buf, d.rows, []);
+  downloadBuf(buf, (which === "prod" ? "Syndigo_Product_Import_" : "Syndigo_SKU_Import_") + tag + ".xlsm");
+}
+
+// After the imports: every SKU on the product it was meant to move to, and one product per new name.
+async function splitVerify() {
+  var host = document.getElementById("split-verify-out"), btn = document.getElementById("split-verify");
+  if (!SPLIT.plan) return;
+  btn.disabled = true; host.innerHTML = '<div class="vq-dim">Reading Syndigo…</div>';
+  try {
+    var names = (await apiProductNames()).names, cache = {}, out = [], okCount = 0;
+    for (var i = 0; i < SPLIT.plan.rows.length; i++) {
+      var r = SPLIT.plan.rows[i], rd = await splitReadSku(r.sku, cache), msg = "", good = false;
+      if (rd.error) msg = rd.error;
+      else {
+        var pn = splitFirst(rd.product, "thgproductname"), pid = splitFirst(rd.product, "thgproductid"), srcOld = splitFirst(r.read.product, "thgproductid");
+        var n = (names[r.name.toLowerCase()] || []).filter(Boolean).length;
+        if (pn.trim().toLowerCase() !== r.name.toLowerCase()) msg = "still on product “" + pn + "” (" + pid + ")";
+        else if (pid === srcOld) msg = "still on the source product";
+        else if (n > 1) msg = "linked, but " + n + " products now carry this name";
+        else { good = true; msg = "on new product " + pid; }
+      }
+      if (good) okCount++;
+      out.push('<li class="' + (good ? "ok" : "err") + '">SKU ' + escHtml(r.sku) + " — " + escHtml(msg) + "</li>");
+    }
+    host.innerHTML = '<ul class="log-list"><li class="' + (okCount === out.length ? "ok" : "warn") + '"><strong>' + okCount + " of " + out.length +
+      " SKU(s)</strong> are on their new product." + (okCount < out.length ? " Syndigo relinks within seconds of the SKU import; check again shortly." : "") + "</li>" + out.join("") + "</ul>";
+  } catch (e) { host.innerHTML = '<ul class="log-list"><li class="err">' + escHtml(e.message) + "</li></ul>"; }
+  btn.disabled = false;
+}
+document.getElementById("split-check").addEventListener("click", splitCheck);
+document.getElementById("split-dl-products").addEventListener("click", function() { splitDownload("prod"); });
+document.getElementById("split-dl-skus").addEventListener("click", function() { splitDownload("sku"); });
+document.getElementById("split-verify").addEventListener("click", splitVerify);
 
 (function init() {
   var badge = document.getElementById("version-badge");
